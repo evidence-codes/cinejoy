@@ -129,6 +129,9 @@ export async function playDownloadedMedia(item: DownloadItem): Promise<void> {
 }
 
 export async function deleteDownloadedMedia(item: DownloadItem): Promise<void> {
+  if (item.status === 'downloading' || item.status === 'queued' || item.status === 'paused') {
+    await nativeDownloads.cancel(item.id).catch(() => undefined);
+  }
   if (item.localUri) {
     const directory = new Directory(item.localUri);
     const file = new File(item.localUri);
