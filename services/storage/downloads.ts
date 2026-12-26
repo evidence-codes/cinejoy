@@ -15,6 +15,7 @@ async function database() {
           localUri TEXT,
           sourceKind TEXT NOT NULL DEFAULT 'file',
           status TEXT NOT NULL,
+          progress REAL NOT NULL DEFAULT 0,
           bytesWritten INTEGER NOT NULL DEFAULT 0,
           bytesTotal INTEGER,
           durationSeconds REAL,
@@ -25,6 +26,10 @@ async function database() {
         );
         CREATE INDEX IF NOT EXISTS downloads_created_idx ON downloads(createdAt DESC);
       `);
+      // Upgrade databases created by earlier app versions without losing saved rows.
+      try { await db.execAsync('ALTER TABLE downloads ADD COLUMN progress REAL NOT NULL DEFAULT 0'); } catch { /* already migrated */ }
+      try { await db.execAsync("ALTER TABLE downloads ADD COLUMN localUri TEXT"); } catch { /* already migrated */ }
+      try { await db.execAsync("ALTER TABLE downloads ADD COLUMN sourceKind TEXT NOT NULL DEFAULT 'file'"); } catch { /* already migrated */ }
       return db;
     }).catch((error) => {
       dbPromise = undefined;
@@ -36,7 +41,7 @@ async function database() {
 
 type Row = {
   id: string; title: string; sourceUrl: string; localUri: string | null;
-  sourceKind: 'file' | 'hls'; status: DownloadStatus;
+  sourceKind: 'file' | 'hls'; status: DownloadStatus; progress: number;
   bytesWritten: number; bytesTotal: number | null; durationSeconds: number | null;
   positionSeconds: number; createdAt: number; lastWatchedAt: number | null; error: string | null;
 };
@@ -52,14 +57,15 @@ export async function upsertDownload(item: DownloadItem): Promise<void> {
   const db = await database();
   await db.runAsync(
     `INSERT INTO downloads
-      (id,title,sourceUrl,localUri,sourceKind,status,bytesWritten,bytesTotal,durationSeconds,positionSeconds,createdAt,lastWatchedAt,error)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+      (id,title,sourceUrl,localUri,sourceKind,status,progress,bytesWritten,bytesTotal,durationSeconds,positionSeconds,createdAt,lastWatchedAt,error)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET
       title=excluded.title, sourceUrl=excluded.sourceUrl, localUri=excluded.localUri,
-      sourceKind=excluded.sourceKind, status=excluded.status, bytesWritten=excluded.bytesWritten,
-      bytesTotal=excluded.bytesTotal, durationSeconds=excluded.durationSeconds,
-      positionSeconds=excluded.positionSeconds, lastWatchedAt=excluded.lastWatchedAt, error=excluded.error`,
-    item.id,item.title,item.sourceUrl,item.localUri,item.sourceKind,item.status,item.bytesWritten,
+      sourceKind=excluded.sourceKind, status=excluded.status, progress=excluded.progress,
+      bytesWritten=excluded.bytesWritten, bytesTotal=excluded.bytesTotal,
+      durationSeconds=excluded.durationSeconds, positionSeconds=excluded.positionSeconds,
+      lastWatchedAt=excluded.lastWatchedAt, error=excluded.error`,
+    item.id,item.title,item.sourceUrl,item.localUri,item.sourceKind,item.status,item.progress,item.bytesWritten,
     item.bytesTotal,item.durationSeconds,item.positionSeconds,item.createdAt,item.lastWatchedAt,item.error,
   );
 }
@@ -77,7 +83,9 @@ export async function removeDownload(id: string): Promise<void> {
 
 export async function recoverInterruptedDownloads(): Promise<void> {
   const db = await database();
+  // Native background URLSession tasks can survive app suspension; only mark
+  // queued records as interrupted here. Active native task IDs are reconciled separately.
   await db.runAsync(
-    "UPDATE downloads SET status = 'failed', error = 'App closed before this transfer finished. Retry the download.' WHERE status IN ('queued','downloading')",
+    "UPDATE downloads SET status = 'failed', error = 'Transfer needs to be resumed from the Downloads screen.' WHERE status = 'queued'",
   );
 }
