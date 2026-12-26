@@ -71,8 +71,8 @@ export async function startDownload(source: VideoSource, title: string): Promise
   validateSource(source);
   attachNativeEvents();
   const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  const duplicate = (await import('@/services/storage/downloads')).listDownloads;
-  const existing = await duplicate();
+  const { listDownloads } = await import('@/services/storage/downloads');
+  const existing = await listDownloads();
   if (existing.some((item) => item.sourceUrl === source.url && (item.status === 'queued' || item.status === 'downloading' || item.status === 'completed'))) {
     throw new Error('This source is already downloading or saved in your library.');
   }
