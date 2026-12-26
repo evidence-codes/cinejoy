@@ -17,6 +17,7 @@ export interface DownloadItem {
   localUri: string | null;
   sourceKind: VideoSourceKind;
   status: DownloadStatus;
+  progress: number;
   bytesWritten: number;
   bytesTotal: number | null;
   durationSeconds: number | null;
