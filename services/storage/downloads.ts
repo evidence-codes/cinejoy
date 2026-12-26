@@ -75,7 +75,7 @@ export async function patchDownload(id: string, patch: Partial<DownloadItem>): P
     'title', 'sourceUrl', 'localUri', 'sourceKind', 'status', 'progress', 'bytesWritten',
     'bytesTotal', 'durationSeconds', 'positionSeconds', 'createdAt', 'lastWatchedAt', 'error',
   ]);
-  const fields = (Object.keys(patch) as (keyof DownloadItem)[]).filter((field) => allowed.has(field));
+  const fields = (Object.keys(patch) as (keyof DownloadItem)[]).filter((field) => allowed.has(field) && patch[field] !== undefined);
   if (fields.length === 0) return;
   const db = await database();
   const assignments = fields.map((field) => `${field} = ?`).join(', ');
