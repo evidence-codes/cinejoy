@@ -1,7 +1,7 @@
 import type { VideoSource } from '@/types/media';
 
-const MEDIA_EXTENSIONS = /\.(mp4|m4v|mov|webm)(?:$|[?#])/i;
-const HLS_EXTENSION = /\.m3u8(?:$|[?#])/i;
+const MEDIA_EXTENSIONS = /\\.(mp4|m4v|mov|webm)(?:$|[?#])/i;
+const HLS_EXTENSION = /\\.m3u8(?:$|[?#])/i;
 
 export function parseExposedVideoSources(raw: unknown, pageUrl: string): VideoSource[] {
   if (!Array.isArray(raw)) return [];
@@ -31,7 +31,7 @@ export function parseExposedVideoSources(raw: unknown, pageUrl: string): VideoSo
   return sources;
 }
 
-/** Scan only sources exposed by HTMLMediaElement in the page's DOM. */
+/** Scan sources exposed by the page DOM and its public resource timing entries. */
 export const exposedMediaSourcesScript = `
 (() => {
   const scan = () => {
@@ -44,6 +44,10 @@ export const exposedMediaSourcesScript = `
           quality: source.getAttribute('data-quality') || source.getAttribute('label')
         });
       });
+    });
+    performance.getEntriesByType('resource').forEach((entry) => {
+      const src = entry.name;
+      if (/\\.(mp4|m4v|mov|webm|m3u8)(?:$|[?#])/i.test(src)) values.push({ src });
     });
     window.ReactNativeWebView?.postMessage(JSON.stringify({
       type: 'CINEJOY_MEDIA_SOURCES', title: document.title, sources: values
