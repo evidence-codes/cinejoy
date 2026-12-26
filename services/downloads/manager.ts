@@ -108,7 +108,8 @@ export async function resumeDownload(item: DownloadItem): Promise<void> {
 export async function retryDownload(item: DownloadItem): Promise<DownloadItem> {
   return startDownload({
     id: item.sourceUrl, url: item.sourceUrl, kind: item.sourceKind,
-    label: item.sourceKind === 'hls' ? 'HLS stream' : 'Direct video',\n    mimeType: item.sourceKind === 'hls' ? 'application/vnd.apple.mpegurl' : 'video/mp4',
+    label: item.sourceKind === 'hls' ? 'HLS stream' : 'Direct video',
+    mimeType: item.sourceKind === 'hls' ? 'application/vnd.apple.mpegurl' : 'video/mp4',
   }, item.title);
 }
 
