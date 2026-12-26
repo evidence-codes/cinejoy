@@ -1,0 +1,63 @@
+import type { VideoSource } from '@/types/media';
+
+const MEDIA_EXTENSIONS = /\\.(mp4|m4v|mov|webm)(?:$|[?#])/i;
+const HLS_EXTENSION = /\\.m3u8(?:$|[?#])/i;
+
+/**
+ * Parses media sources explicitly exposed by the current document.
+ * This deliberately does not inspect protected player internals, decrypt
+ * manifests, copy cookies, or infer hidden third-party stream URLs.
+ */
+export function parseExposedVideoSources(
+  raw: unknown,
+  pageUrl: string,
+): VideoSource[] {
+  if (!Array.isArray(raw)) return [];
+  let page: URL;
+  try { page = new URL(pageUrl); } catch { return []; }
+  if (page.protocol !== 'https:') return [];
+
+  const seen = new Set<string>();
+  const sources: VideoSource[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as Record<string, unknown>;
+    if (typeof item.src !== 'string' || item.src.length > 4096) continue;
+    let url: URL;
+    try { url = new URL(item.src, page); } catch { continue; }
+    if (url.protocol !== 'https:' || seen.has(url.href)) continue;
+    const kind = MEDIA_EXTENSIONS.test(url.href) ? 'file' : HLS_EXTENSION.test(url.href) ? 'hls' : null;
+    if (!kind) continue;
+    seen.add(url.href);
+    const type = typeof item.type === 'string' ? item.type : undefined;
+    // HLS is displayed as a candidate only; native offline compatibility must
+    // be confirmed by AVFoundation before a transfer is started.
+    sources.push({
+      id: url.href,
+      url: url.href,
+      kind,
+      label: typeof item.label === 'string' ? item.label.slice(0, 80) : (kind === 'hls' ? 'HLS stream' : 'Direct video'),
+      mimeType: type,
+      quality: typeof item.quality === 'string' ? item.quality.slice(0, 32) : undefined,
+    });
+  }
+  return sources;
+}
+
+/** Read only native HTMLMediaElement sources made visible by the page DOM. */
+export const exposedMediaSourcesScript = `
+(() => {
+  const values = [];
+  document.querySelectorAll('video').forEach((video) => {
+    if (video.currentSrc) values.push({ src: video.currentSrc });
+    video.querySelectorAll('source').forEach((source) => {
+      if (source.src) values.push({ src: source.src, type: source.type });
+    });
+  });
+  window.ReactNativeWebView?.postMessage(JSON.stringify({
+    type: 'CINEJOY_MEDIA_SOURCES',
+    sources: values
+  }));
+  return true;
+})();
+`;
