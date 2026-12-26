@@ -110,9 +110,6 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
             player.play()
           }
         }
-          if positionSeconds > 0 { player.seek(to: CMTime(seconds: positionSeconds, preferredTimescale: 600)) }
-          player.play()
-        }
         // Keep the observer associated with the presented player for its lifetime.
         objc_setAssociatedObject(controller, &playbackObserverKey, observer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
       }
