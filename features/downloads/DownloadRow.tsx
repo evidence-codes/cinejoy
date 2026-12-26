@@ -20,10 +20,12 @@ function describe(item: DownloadItem): string {
   if (item.status === 'failed') return item.error ?? 'Download failed';
   if (item.status === 'cancelled') return 'Cancelled';
   if (item.status === 'completed') {
+    if (item.sourceKind === 'hls' && item.bytesWritten === 0) return 'Saved for offline playback';
     const parts = [formatBytes(item.bytesWritten), status.completed.label];
     if (item.durationSeconds) parts.push(formatDuration(item.durationSeconds));
     return parts.join(' • ');
   }
+  if (item.sourceKind === 'hls') return `Offline stream · ${Math.round(item.progress * 100)}%`;
   const size = item.bytesTotal
     ? `${formatBytes(item.bytesWritten)} of ${formatBytes(item.bytesTotal)}`
     : formatBytes(item.bytesWritten);
@@ -60,7 +62,7 @@ export function DownloadRow({
       <View style={{ flex: 1, gap: 6 }}>
         <Text variant="headline" numberOfLines={2}>{item.title}</Text>
         <Text variant="caption" color="secondary" numberOfLines={2}>{describe(item)}</Text>
-        {item.status === 'downloading' && <ProgressBar value={value} label="Downloaded" />}
+        {item.status === 'downloading' && <ProgressBar value={value} label={item.sourceKind === 'hls' ? 'Stream' : 'Downloaded'} />}
         {done && value > 0 && <ProgressBar value={value} label="Watched" />}
       </View>
       <View style={{ alignItems: 'center', justifyContent: 'center' }}>
