@@ -1,65 +1,132 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import type { DownloadItem, VideoSource } from '@/types/media';
 import { patchDownload, removeDownload, upsertDownload } from '@/services/storage/downloads';
+import { downloadEvents, nativeDownloads } from './native';
 
-const mediaDirectory = new Directory(Paths.document, 'CineJoyMedia');
+let eventsAttached = false;
 
-function ensureDirectory() {
-  if (!mediaDirectory.exists) mediaDirectory.create({ intermediates: true, idempotent: true });
+function attachNativeEvents() {
+  if (eventsAttached) return;
+  eventsAttached = true;
+  downloadEvents.onProgress((event) => {
+    void patchDownload(event.id, {
+      status: 'downloading',
+      bytesWritten: event.bytesWritten ?? 0,
+      bytesTotal: event.bytesTotal ?? null,
+      progress: typeof event.progress === 'number'
+        ? event.progress
+        : event.bytesTotal && event.bytesTotal > 0
+          ? Math.min(1, event.bytesWritten / event.bytesTotal)
+          : 0,
+    }).then(refreshDownloads);
+  });
+  downloadEvents.onCompleted((event) => {
+    void patchDownload(event.id, {
+      status: 'completed', localUri: event.localUri, sourceKind: event.sourceKind,
+      bytesWritten: event.bytesWritten ?? 0, bytesTotal: event.bytesTotal ?? null,
+      progress: 1, error: null,
+    }).then(refreshDownloads);
+  });
+  downloadEvents.onFailed((event) => {
+    void patchDownload(event.id, { status: 'failed', error: event.message }).then(refreshDownloads);
+  });
+  downloadEvents.onCancelled((event) => {
+    void patchDownload(event.id, { status: 'cancelled', error: null }).then(refreshDownloads);
+  });
+}
+
+async function refreshDownloads() {
+  const { refreshDownloads: refresh } = await import('@/hooks/useDownloads');
+  await refresh();
 }
 
 function safeName(title: string, id: string) {
   const base = title.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 90);
-  return `${base || 'video'}-${id.slice(0, 8)}.mp4`;
+  return `${base || 'video'}-${id.slice(0, 8)}`;
 }
 
-const active = new Map<string, ReturnType<typeof File.downloadFileAsync>>();
-
-export async function startDirectDownload(source: VideoSource, title: string): Promise<DownloadItem> {
-  if (source.kind !== 'file') throw new Error('This stream type needs the native HLS offline module and is not yet enabled.');
+function validateSource(source: VideoSource) {
   const url = new URL(source.url);
   if (url.protocol !== 'https:') throw new Error('Only HTTPS media downloads are supported.');
-  if (!/\\.(mp4|m4v|mov|webm)(?:$|[?#])/i.test(url.href)) throw new Error('This source is not a supported direct video file.');
+  if (source.kind === 'file' && !/\\.(mp4|m4v|mov|webm)(?:$|[?#])/i.test(url.href)) {
+    throw new Error('This source is not a supported direct video file.');
+  }
+  if (source.kind === 'hls' && !/\\.m3u8(?:$|[?#])/i.test(url.href)) {
+    throw new Error('This source is not a supported HLS manifest.');
+  }
+}
 
-  ensureDirectory();
+export async function startDownload(source: VideoSource, title: string): Promise<DownloadItem> {
+  validateSource(source);
+  attachNativeEvents();
   const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  const destination = new File(mediaDirectory, safeName(title, id));
   const item: DownloadItem = {
     id, title, sourceUrl: source.url, localUri: null, sourceKind: source.kind,
-    status: 'queued', bytesWritten: 0, bytesTotal: null, durationSeconds: null,
+    status: 'queued', progress: 0, bytesWritten: 0, bytesTotal: null, durationSeconds: null,
     positionSeconds: 0, createdAt: Date.now(), lastWatchedAt: null, error: null,
   };
   await upsertDownload(item);
   try {
+    if (source.kind === 'file') await nativeDownloads.startDirect(id, source.url, safeName(title, id));
+    else await nativeDownloads.startHLS(id, source.url, safeName(title, id));
     await patchDownload(id, { status: 'downloading' });
-    const task = File.downloadFileAsync(source.url, destination, {
-      idempotent: true,
-      // Expo's file download API writes a completed file; progress events and
-      // OS background transfer restoration require the native URLSession module.
-    });
-    active.set(id, task);
-    const downloaded = await task;
-    active.delete(id);
-    const info = downloaded.info();
-    if (!info.exists || info.size === 0) throw new Error('The server returned an empty or missing file.');
-    const completed = {
-      ...item, status: 'completed' as const, localUri: downloaded.uri,
-      bytesWritten: info.size, bytesTotal: info.size, error: null,
-    };
-    await upsertDownload(completed);
-    return completed;
+    await refreshDownloads();
+    return {...item, status: 'downloading'};
   } catch (error) {
-    active.delete(id);
-    const message = error instanceof Error ? error.message : 'Download failed.';
+    const message = error instanceof Error ? error.message : 'Unable to start download.';
     await patchDownload(id, { status: 'failed', error: message });
+    await refreshDownloads();
     throw error;
   }
 }
 
+export async function cancelDownload(item: DownloadItem): Promise<void> {
+  await nativeDownloads.cancel(item.id);
+  await patchDownload(item.id, { status: 'cancelled' });
+  await refreshDownloads();
+}
+
+export async function pauseDownload(item: DownloadItem): Promise<void> {
+  await nativeDownloads.pause(item.id);
+  await patchDownload(item.id, { status: 'paused' });
+  await refreshDownloads();
+}
+
+export async function resumeDownload(item: DownloadItem): Promise<void> {
+  await nativeDownloads.resume(item.id);
+  await patchDownload(item.id, { status: 'downloading', error: null });
+  await refreshDownloads();
+}
+
+export async function retryDownload(item: DownloadItem): Promise<DownloadItem> {
+  return startDownload({
+    id: item.sourceUrl, url: item.sourceUrl, kind: item.sourceKind,
+    label: item.sourceKind === 'hls' ? 'HLS stream' : 'Direct video',
+  }, item.title);
+}
+
 export async function deleteDownloadedMedia(item: DownloadItem): Promise<void> {
   if (item.localUri) {
+    const directory = new Directory(item.localUri);
     const file = new File(item.localUri);
-    if (file.exists) file.delete();
+    if (directory.exists) directory.delete();
+    else if (file.exists) file.delete();
   }
   await removeDownload(item.id);
+  await refreshDownloads();
 }
+
+export async function reconcileNativeDownloads(): Promise<void> {
+  attachNativeEvents();
+  const active = new Set(await nativeDownloads.activeDownloads());
+  const { listDownloads } = await import('@/services/storage/downloads');
+  for (const item of await listDownloads()) {
+    if (item.status === 'downloading' && !active.has(item.id)) {
+      await patchDownload(item.id, { status: 'failed', error: 'Transfer is no longer active. Retry to continue.' });
+    }
+  }
+  await refreshDownloads();
+}
+
+// Ensure the listeners are ready as soon as the download screen/browser imports this module.
+attachNativeEvents();
