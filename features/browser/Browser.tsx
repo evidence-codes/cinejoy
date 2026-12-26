@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Share, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { router } from 'expo-router';
@@ -9,6 +9,7 @@ import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { adHostMatcher } from '@/features/adblock/rules';
 import { DownloadPicker } from '@/features/downloads/DownloadPicker';
+import { startDownload } from '@/services/downloads/manager';
 import { parseExposedVideoSources, exposedMediaSourcesScript } from '@/features/downloads/sourceDiscovery';
 import type { VideoSource } from '@/types/media';
 import { useContentFilter } from '@/hooks/useContentFilter';
@@ -159,7 +160,7 @@ export function Browser({ expanded, onExpand }: { expanded: boolean; onExpand: (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="film" color="text" size={16} /><Text variant="headline">Video detected</Text></View>
             <Text variant="caption" color="secondary">{sources.length} downloadable source{sources.length === 1 ? '' : 's'} available</Text>
           </View>
-          <Button label="Download" onPress={() => { setPickerVisible(true); setDiscovering(false); }} />
+          <Button label="Download" onPress={() => {\n            if (sources.length === 1) {\n              void startDownload(sources[0], pageTitle).then(() => {\n                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);\n                Alert.alert("Download started", "You can follow progress and manage the file in Downloads.");\n              }).catch((error) => Alert.alert("Download failed", error instanceof Error ? error.message : "Unable to start this download."));\n            } else { setPickerVisible(true); setDiscovering(false); }\n          }} />
           <Button label="×" onPress={() => setMediaDetected(false)} />
         </View>}
         {blocked && <BlockedNotice host={hostOf(blocked.url)} onOpen={blocked.canOpen ? () => openHere(blocked.url) : undefined} onDismiss={() => setBlocked(null)} />}
