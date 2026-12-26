@@ -18,7 +18,10 @@ export function parseExposedVideoSources(raw: unknown, pageUrl: string): VideoSo
     let url: URL;
     try { url = new URL(item.src, page); } catch { continue; }
     if (url.protocol !== 'https:' || seen.has(url.href)) continue;
-    const kind = MEDIA_EXTENSIONS.test(url.href) ? 'file' : HLS_EXTENSION.test(url.href) ? 'hls' : null;
+    const mime = typeof item.type === 'string' ? item.type.toLowerCase() : '';
+    const kind = MEDIA_EXTENSIONS.test(url.href) || mime.startsWith('video/') ? 'file'
+      : HLS_EXTENSION.test(url.href) || mime.includes('mpegurl') || mime.includes('m3u8') ? 'hls'
+      : null;
     if (!kind) continue;
     seen.add(url.href);
     sources.push({
