@@ -9,7 +9,7 @@
 - SQLite records and migration for local URI, source kind, status, progress, file size, and playback position.
 - Pause, resume, cancel, retry, and delete actions.
 - Offline playback in AVPlayerViewController.
-- Periodic native playback position updates into the local Library.
+- Periodic native playback position updates into the local Library, with playback resuming at the saved position.
 
 ## Build the iOS app
 
