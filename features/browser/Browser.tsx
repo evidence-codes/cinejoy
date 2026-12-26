@@ -161,12 +161,16 @@ export function Browser({ expanded, onExpand }: { expanded: boolean; onExpand: (
             <Text variant="caption" color="secondary">{sources.length} downloadable source{sources.length === 1 ? '' : 's'} available</Text>
           </View>
           <Button label="Download" onPress={() => {
-            if (sources.length === 1 {
+            if (sources.length === 1) {
               void startDownload(sources[0], pageTitle).then(() => {
                 void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 Alert.alert("Download started", "You can follow progress and manage the file in Downloads.");
               }).catch((error) => Alert.alert("Download failed", error instanceof Error ? error.message : "Unable to start this download."));
-            } else { setPickerVisible(true); setDiscovering(false); }\n          }} />
+            } else {
+              setPickerVisible(true);
+              setDiscovering(false);
+            }
+          }} />
           <Button label="×" onPress={() => setMediaDetected(false)} />
         </View>}
         {blocked && <BlockedNotice host={hostOf(blocked.url)} onOpen={blocked.canOpen ? () => openHere(blocked.url) : undefined} onDismiss={() => setBlocked(null)} />}
