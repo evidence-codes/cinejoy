@@ -3,15 +3,7 @@ import type { VideoSource } from '@/types/media';
 const MEDIA_EXTENSIONS = /\\.(mp4|m4v|mov|webm)(?:$|[?#])/i;
 const HLS_EXTENSION = /\\.m3u8(?:$|[?#])/i;
 
-/**
- * Parses media sources explicitly exposed by the current document.
- * This deliberately does not inspect protected player internals, decrypt
- * manifests, copy cookies, or infer hidden third-party stream URLs.
- */
-export function parseExposedVideoSources(
-  raw: unknown,
-  pageUrl: string,
-): VideoSource[] {
+export function parseExposedVideoSources(raw: unknown, pageUrl: string): VideoSource[] {
   if (!Array.isArray(raw)) return [];
   let page: URL;
   try { page = new URL(pageUrl); } catch { return []; }
@@ -29,35 +21,42 @@ export function parseExposedVideoSources(
     const kind = MEDIA_EXTENSIONS.test(url.href) ? 'file' : HLS_EXTENSION.test(url.href) ? 'hls' : null;
     if (!kind) continue;
     seen.add(url.href);
-    const type = typeof item.type === 'string' ? item.type : undefined;
-    // HLS is displayed as a candidate only; native offline compatibility must
-    // be confirmed by AVFoundation before a transfer is started.
     sources.push({
-      id: url.href,
-      url: url.href,
-      kind,
+      id: url.href, url: url.href, kind,
       label: typeof item.label === 'string' ? item.label.slice(0, 80) : (kind === 'hls' ? 'HLS stream' : 'Direct video'),
-      mimeType: type,
+      mimeType: typeof item.type === 'string' ? item.type : undefined,
       quality: typeof item.quality === 'string' ? item.quality.slice(0, 32) : undefined,
     });
   }
   return sources;
 }
 
-/** Read only native HTMLMediaElement sources made visible by the page DOM. */
+/** Scan only sources exposed by HTMLMediaElement in the page's DOM. */
 export const exposedMediaSourcesScript = `
 (() => {
-  const values = [];
-  document.querySelectorAll('video').forEach((video) => {
-    if (video.currentSrc) values.push({ src: video.currentSrc });
-    video.querySelectorAll('source').forEach((source) => {
-      if (source.src) values.push({ src: source.src, type: source.type });
+  const scan = () => {
+    const values = [];
+    document.querySelectorAll('video').forEach((video) => {
+      if (video.currentSrc) values.push({ src: video.currentSrc });
+      video.querySelectorAll('source').forEach((source) => {
+        if (source.src) values.push({
+          src: source.src, type: source.type, label: source.label,
+          quality: source.getAttribute('data-quality') || source.getAttribute('label')
+        });
+      });
     });
+    window.ReactNativeWebView?.postMessage(JSON.stringify({
+      type: 'CINEJOY_MEDIA_SOURCES', title: document.title, sources: values
+    }));
+  };
+  scan();
+  document.querySelectorAll('video').forEach((video) => {
+    video.addEventListener('loadedmetadata', scan, { once: true });
+    video.addEventListener('emptied', scan);
   });
-  window.ReactNativeWebView?.postMessage(JSON.stringify({
-    type: 'CINEJOY_MEDIA_SOURCES',
-    sources: values
-  }));
+  const observer = new MutationObserver(scan);
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+  window.setTimeout(() => observer.disconnect(), 12000);
   return true;
 })();
 `;
