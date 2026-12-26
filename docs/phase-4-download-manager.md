@@ -2,9 +2,10 @@
 
 ## Included
 
-- Browser-side source discovery from HTML video/source nodes and Resource Timing entries.
-- Native download-source picker.
-- Direct HTTPS media downloads with background URLSession, byte progress, and persistent Documents storage.
+- Browser-side source discovery from HTML video/audio/source nodes and Resource Timing entries, including repeat scans during dynamic player initialization.
+- Native download-source picker, floating detected-media banner, and one-tap start for a single exposed source.
+- Direct HTTPS media downloads with background URLSession, byte progress, response validation, and persistent Documents storage.
+- Source URL validation and duplicate download checks; deleting an active download attempts to cancel its native transfer.
 - HLS offline asset downloads using AVAssetDownloadURLSession and AVFoundation's .movpkg representation.
 - SQLite records and migration for local URI, source kind, status, progress, file size, and playback position.
 - Pause, resume, cancel, retry, and delete actions.
@@ -23,6 +24,10 @@ This project uses a local Expo native module. A fresh native build is required a
 6. Build and run on a physical device. Or use the project's configured EAS development profile if you have one.
 
 Do not use Expo Go; the native CineJoyDownloadManager module is not present there.
+
+## Phase 4 status
+
+Implementation is present on the feature branch, but Phase 4 is not considered complete/release-ready until typecheck and tests pass, a fresh native iOS build succeeds, and the physical-device checklist below is completed. Background URLSession wake/relaunch integration with the Expo AppDelegate remains a specific verification item.
 
 ## Device testing checklist
 
