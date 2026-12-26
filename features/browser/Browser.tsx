@@ -36,6 +36,7 @@ export function Browser({ expanded, onExpand }: { expanded: boolean; onExpand: (
   const [sources, setSources] = useState<VideoSource[]>([]);
   const [pickerVisible, setPickerVisible] = useState(false);
   const [discovering, setDiscovering] = useState(false);
+  const [mediaDetected, setMediaDetected] = useState(false);
   const [instance, setInstance] = useState({ key: 0, start: HOME_URL });
   const mode = paused ? 'off' : adBlockMode;
   const filter = useContentFilter(mode, allowlist, () => web.current?.reload());
@@ -48,7 +49,7 @@ export function Browser({ expanded, onExpand }: { expanded: boolean; onExpand: (
   }, [blocked]);
 
   const rebuild = (start: string) => {
-    setError(null); setLoading(true); setSources([]);
+    setError(null); setLoading(true); setSources([]); setMediaDetected(false);
     setPage({ url: start, canGoBack: false, canGoForward: false });
     setInstance(({ key }) => ({ key: key + 1, start }));
   };
@@ -107,7 +108,9 @@ export function Browser({ expanded, onExpand }: { expanded: boolean; onExpand: (
     try {
       const data = JSON.parse(event.nativeEvent.data) as { type?: string; sources?: unknown; title?: string };
       if (data.type !== 'CINEJOY_MEDIA_SOURCES') return;
-      setSources(parseExposedVideoSources(data.sources, page.url));
+      const detected = parseExposedVideoSources(data.sources, page.url);
+      setSources(detected);
+      setMediaDetected(detected.length > 0);
       if (data.title?.trim()) setPageTitle(data.title.trim().slice(0, 180));
       setDiscovering(false);
     } catch { /* Ignore malformed or unrelated page messages. */ }
@@ -131,7 +134,7 @@ export function Browser({ expanded, onExpand }: { expanded: boolean; onExpand: (
           onOpenWindow={({ nativeEvent }) => onPopup(nativeEvent.targetUrl)}
           onMessage={onWebMessage}
           onNavigationStateChange={onPageChange}
-          onLoadStart={() => { setError(null); setLoading(true); setSources([]); }}
+          onLoadStart={() => { setError(null); setLoading(true); setSources([]); setMediaDetected(false); }}
           onLoadProgress={({ nativeEvent }) => setProgress(nativeEvent.progress)}
           onLoadEnd={() => { setLoading(false); web.current?.injectJavaScript(exposedMediaSourcesScript); }}
           onError={({ nativeEvent }) => {
@@ -149,6 +152,14 @@ export function Browser({ expanded, onExpand }: { expanded: boolean; onExpand: (
         {loading && !error && progress < 0.3 && <View pointerEvents="none" style={styles.cover}><ActivityIndicator color={colors.secondary} /></View>}
         {loading && !error && <LoadingLine progress={progress} />}
         {error && <View style={styles.cover}><EmptyState icon="wifi.exclamationmark" title={`Can't open ${host}`} message={error} /><Button label="Try Again" onPress={() => rebuild(page.url)} /></View>}
+        {mediaDetected && !pickerVisible && !expanded && <View style={styles.detectedBanner}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="film" color="text" size={16} /><Text variant="headline">Video detected</Text></View>
+            <Text variant="caption" color="secondary">{sources.length} downloadable source{sources.length === 1 ? '' : 's'} available</Text>
+          </View>
+          <Button label="Download" onPress={() => { setPickerVisible(true); setDiscovering(false); }} />
+          <Button label="×" onPress={() => setMediaDetected(false)} />
+        </View>}
         {blocked && <BlockedNotice host={hostOf(blocked.url)} onOpen={blocked.canOpen ? () => openHere(blocked.url) : undefined} onDismiss={() => setBlocked(null)} />}
       </View>
       {host !== hostOf(HOME_URL) && <SiteStrip host={host} secure={page.url.startsWith('https:')} />}
@@ -176,4 +187,5 @@ const styles = StyleSheet.create({
   web: { flex: 1, backgroundColor: colors.background },
   cover: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, paddingBottom: space.xxl },
   downloadAction: { paddingHorizontal: space.md, paddingVertical: space.sm, backgroundColor: colors.surface },
+  detectedBanner: { position: 'absolute', left: space.md, right: space.md, bottom: 76, zIndex: 10, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: 16, backgroundColor: colors.elevated, borderWidth: 1, borderColor: colors.accent },
 });
