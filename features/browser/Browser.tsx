@@ -5,6 +5,7 @@ import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { router } from 'expo-router';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
+import { Icon } from '@/components/Icon';
 import { adHostMatcher } from '@/features/adblock/rules';
 import { DownloadPicker } from '@/features/downloads/DownloadPicker';
 import { parseExposedVideoSources, exposedMediaSourcesScript } from '@/features/downloads/sourceDiscovery';
