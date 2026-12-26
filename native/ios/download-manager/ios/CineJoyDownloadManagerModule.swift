@@ -83,7 +83,7 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
       return Array(Set(Array(self.directTasks.keys) + Array(self.hlsTasks.keys)))
     }
 
-    AsyncFunction("playOffline") { (id: String, uri: String) throws in
+    AsyncFunction("playOffline") { (id: String, uri: String, positionSeconds: Double) throws in
       guard let url = URL(string: uri), url.isFileURL else {
         throw NSError(domain: "CineJoyDownload", code: 4, userInfo: [NSLocalizedDescriptionKey: "Invalid local media URL."])
       }
@@ -103,7 +103,7 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
           ])
         }
         controller.presentationController?.delegate = nil
-        presenter.present(controller, animated: true) { player.play() }
+        presenter.present(controller, animated: true) {\n          if positionSeconds > 0 { player.seek(to: CMTime(seconds: positionSeconds, preferredTimescale: 600)) }\n          player.play()\n        }
         // Keep the observer associated with the presented player for its lifetime.
         objc_setAssociatedObject(controller, &playbackObserverKey, observer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
       }
