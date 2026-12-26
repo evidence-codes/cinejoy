@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import ExpoModulesCore
 import Foundation
 
@@ -76,6 +77,21 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
       let direct = await self.directSession.allTasks()
       let hls = await self.hlsSession.allTasks()
       return (direct + hls).compactMap { $0.taskDescription?.components(separatedBy: "|").first }
+    }
+
+    AsyncFunction("playOffline") { (uri: String) throws in
+      guard let url = URL(string: uri), url.isFileURL else {
+        throw NSError(domain: "CineJoyDownload", code: 4, userInfo: [NSLocalizedDescriptionKey: "Invalid local media URL."])
+      }
+      DispatchQueue.main.async {
+        guard let presenter = Self.topViewController() else { return }
+        let controller = AVPlayerViewController()
+        controller.player = AVPlayer(url: url)
+        controller.allowsPictureInPicturePlayback = true
+        presenter.present(controller, animated: true) {
+          controller.player?.play()
+        }
+      }
     }
   }
 
@@ -161,5 +177,12 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
       }
     }
     hlsTasks[id] = nil
+  }
+
+  private static func topViewController() -> UIViewController? {
+    let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+    var current = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController
+    while let presented = current?.presentedViewController { current = presented }
+    return current
   }
 }
