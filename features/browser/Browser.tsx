@@ -17,6 +17,7 @@ import { navigateScript } from '@/services/webview/scripts';
 import { choose } from '@/utils/choose';
 import { colors, space } from '@/utils/theme';
 import { BlockedNotice, LoadingLine, SiteStrip, Toolbar, type Shield } from './BrowserChrome';
+import { decideNavigation, decidePopup, hostOf, type Decision, type NavigationRequest } from './navigation';
 
 type Page = WebView<object>;
 const NOTICE_MS = 6000;
@@ -26,6 +27,7 @@ export function Browser({ expanded, onExpand }: { expanded: boolean; onExpand: (
   const web = useRef<Page>(null);
   const trustedHosts = useRef(new Set([hostOf(HOME_URL)]));
   const [page, setPage] = useState({ url: HOME_URL, canGoBack: false, canGoForward: false });
+  const [pageTitle, setPageTitle] = useState('CineJoy');
   const [loading, setLoading] = useState(true);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +35,7 @@ export function Browser({ expanded, onExpand }: { expanded: boolean; onExpand: (
   const [paused, setPaused] = useState(false);
   const [sources, setSources] = useState<VideoSource[]>([]);
   const [pickerVisible, setPickerVisible] = useState(false);
+  const [discovering, setDiscovering] = useState(false);
   const [instance, setInstance] = useState({ key: 0, start: HOME_URL });
   const mode = paused ? 'off' : adBlockMode;
   const filter = useContentFilter(mode, allowlist, () => web.current?.reload());
@@ -102,15 +105,19 @@ export function Browser({ expanded, onExpand }: { expanded: boolean; onExpand: (
   };
   const onWebMessage = (event: { nativeEvent: { data: string } }) => {
     try {
-      const data = JSON.parse(event.nativeEvent.data) as { type?: string; sources?: unknown };
+      const data = JSON.parse(event.nativeEvent.data) as { type?: string; sources?: unknown; title?: string };
       if (data.type !== 'CINEJOY_MEDIA_SOURCES') return;
       setSources(parseExposedVideoSources(data.sources, page.url));
+      if (data.title?.trim()) setPageTitle(data.title.trim().slice(0, 180));
+      setDiscovering(false);
     } catch { /* Ignore malformed or unrelated page messages. */ }
   };
   const discover = () => {
     setSources([]);
-    web.current?.injectJavaScript(exposedMediaSourcesScript);
+    setDiscovering(true);
     setPickerVisible(true);
+    web.current?.injectJavaScript(exposedMediaSourcesScript);
+    setTimeout(() => setDiscovering(false), 1800);
   };
   const host = hostOf(page.url);
 
@@ -159,7 +166,7 @@ export function Browser({ expanded, onExpand }: { expanded: boolean; onExpand: (
           />
         </View>
       )}
-      <DownloadPicker visible={pickerVisible} title={page.url.split('/').filter(Boolean).pop() || 'Video'} sources={sources} onClose={() => setPickerVisible(false)} />
+      <DownloadPicker visible={pickerVisible} title={pageTitle} sources={sources} discovering={discovering} onClose={() => setPickerVisible(false)} />
     </View>
   );
 }
@@ -170,6 +177,3 @@ const styles = StyleSheet.create({
   cover: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, paddingBottom: space.xxl },
   downloadAction: { paddingHorizontal: space.md, paddingVertical: space.sm, backgroundColor: colors.surface },
 });
-
-// Kept local to avoid changing the browser's established navigation policy.
-import { decideNavigation, decidePopup, hostOf, type Decision, type NavigationRequest } from './navigation';
