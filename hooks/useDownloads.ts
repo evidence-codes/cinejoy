@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { DownloadItem } from '@/types/media';
-import { listDownloads, recoverInterruptedDownloads } from '@/services/storage/downloads';
+import { listDownloads } from '@/services/storage/downloads';
 
 const listeners = new Set<() => void>();
 let snapshot: DownloadItem[] = [];
@@ -17,7 +17,8 @@ function getSnapshot() { return snapshot; }
 export async function refreshDownloads() {
   if (!loaded) {
     loading ??= (async () => {
-      await recoverInterruptedDownloads();
+      const { reconcileNativeDownloads } = await import('@/services/downloads/manager');
+      await reconcileNativeDownloads();
       snapshot = await listDownloads();
       loaded = true;
       emit();
