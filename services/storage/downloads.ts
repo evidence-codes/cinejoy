@@ -71,9 +71,16 @@ export async function upsertDownload(item: DownloadItem): Promise<void> {
 }
 
 export async function patchDownload(id: string, patch: Partial<DownloadItem>): Promise<void> {
-  const current = (await listDownloads()).find((item) => item.id === id);
-  if (!current) return;
-  await upsertDownload({...current, ...patch, id});
+  const allowed = new Set<keyof DownloadItem>([
+    'title', 'sourceUrl', 'localUri', 'sourceKind', 'status', 'progress', 'bytesWritten',
+    'bytesTotal', 'durationSeconds', 'positionSeconds', 'createdAt', 'lastWatchedAt', 'error',
+  ]);
+  const fields = (Object.keys(patch) as (keyof DownloadItem)[]).filter((field) => allowed.has(field));
+  if (fields.length === 0) return;
+  const db = await database();
+  const assignments = fields.map((field) => `${field} = ?`).join(', ');
+  const values = fields.map((field) => patch[field]);
+  await db.runAsync(`UPDATE downloads SET ${assignments} WHERE id = ?`, ...values, id);
 }
 
 export async function removeDownload(id: string): Promise<void> {
