@@ -7,7 +7,7 @@ type NativeDownloadManager = {
   pause(id: string): Promise<void>;
   resume(id: string): Promise<void>;
   activeDownloads(): Promise<string[]>;
-  playOffline(uri: string): Promise<void>;
+  playOffline(id: string, uri: string): Promise<void>;
 };
 
 export type NativeProgress = {
@@ -25,6 +25,7 @@ export type NativeCompleted = {
 };
 export type NativeFailure = { id: string; message: string };
 export type NativeCancelled = { id: string };
+export type PlaybackProgress = { id: string; positionSeconds: number; durationSeconds: number | null; lastWatchedAt: number };
 
 const native = requireNativeModule<NativeDownloadManager>('CineJoyDownloadManager');
 const events = new EventEmitter(native);
@@ -34,6 +35,7 @@ export const downloadEvents = {
   onCompleted: (listener: (event: NativeCompleted) => void) => events.addListener('downloadCompleted', listener),
   onFailed: (listener: (event: NativeFailure) => void) => events.addListener('downloadFailed', listener),
   onCancelled: (listener: (event: NativeCancelled) => void) => events.addListener('downloadCancelled', listener),
+  onPlaybackProgress: (listener: (event: PlaybackProgress) => void) => events.addListener('playbackProgress', listener),
 };
 
 export const nativeDownloads = native;
