@@ -25,7 +25,7 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
 
   public func definition() -> ModuleDefinition {
     Name("CineJoyDownloadManager")
-    Events("downloadProgress", "downloadCompleted", "downloadFailed", "downloadCancelled")
+    Events("downloadProgress", "downloadCompleted", "downloadFailed", "downloadCancelled", "playbackProgress")
 
     AsyncFunction("startDirect") { (id: String, source: String, filename: String) throws -> String in
       guard let url = URL(string: source), url.scheme == "https" else {
@@ -58,40 +58,68 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
       return id
     }
 
-    AsyncFunction("cancel") { (id: String) in
+    AsyncFunction("cancel") { (id: String) async in
+      await self.restoreTasks()
       self.directTasks[id]?.cancel()
       self.hlsTasks[id]?.cancel()
     }
 
-    AsyncFunction("pause") { (id: String) in
+    AsyncFunction("pause") { (id: String) async in
+      await self.restoreTasks()
       self.directTasks[id]?.suspend()
       self.hlsTasks[id]?.suspend()
     }
 
-    AsyncFunction("resume") { (id: String) in
+    AsyncFunction("resume") { (id: String) async in
+      await self.restoreTasks()
       self.directTasks[id]?.resume()
       self.hlsTasks[id]?.resume()
     }
 
-    AsyncFunction("activeDownloads") { () -> [String] in
-      let direct = await self.directSession.allTasks()
-      let hls = await self.hlsSession.allTasks()
-      return (direct + hls).compactMap { $0.taskDescription?.components(separatedBy: "|").first }
+    AsyncFunction("activeDownloads") { () async -> [String] in
+      await self.restoreTasks()
+      return Array(Set(Array(self.directTasks.keys) + Array(self.hlsTasks.keys)))
     }
 
-    AsyncFunction("playOffline") { (uri: String) throws in
+    AsyncFunction("playOffline") { (id: String, uri: String) throws in
       guard let url = URL(string: uri), url.isFileURL else {
         throw NSError(domain: "CineJoyDownload", code: 4, userInfo: [NSLocalizedDescriptionKey: "Invalid local media URL."])
       }
       DispatchQueue.main.async {
         guard let presenter = Self.topViewController() else { return }
         let controller = AVPlayerViewController()
-        controller.player = AVPlayer(url: url)
+        let player = AVPlayer(url: url)
+        controller.player = player
         controller.allowsPictureInPicturePlayback = true
-        presenter.present(controller, animated: true) {
-          controller.player?.play()
+        let observer = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 10, preferredTimescale: 600), queue: .main) { time in
+          let duration = CMTimeGetSeconds(player.currentItem?.duration ?? .zero)
+          self.sendEvent("playbackProgress", [
+            "id": id,
+            "positionSeconds": max(0, CMTimeGetSeconds(time)),
+            "durationSeconds": duration.isFinite && duration > 0 ? duration : NSNull(),
+            "lastWatchedAt": Date().timeIntervalSince1970 * 1000
+          ])
         }
+        controller.presentationController?.delegate = nil
+        presenter.present(controller, animated: true) { player.play() }
+        // Keep the observer associated with the presented player for its lifetime.
+        objc_setAssociatedObject(controller, "cinejoyPlaybackObserver", observer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
       }
+    }
+  }
+
+  private func restoreTasks() async {
+    let direct = await directSession.allTasks()
+    for task in direct {
+      guard let download = task as? URLSessionDownloadTask else { continue }
+      let id = taskParts(download).id
+      directTasks[id] = download
+    }
+    let hls = await hlsSession.allTasks()
+    for task in hls {
+      guard let download = task as? AVAssetDownloadTask else { continue }
+      let id = taskParts(download).id
+      hlsTasks[id] = download
     }
   }
 
@@ -162,7 +190,17 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
 
   public func urlSession(_ session: AVAssetDownloadURLSession, assetDownloadTask: AVAssetDownloadTask, didFinishDownloadingTo location: URL) {
     let parts = taskParts(assetDownloadTask)
-    sendEvent("downloadCompleted", ["id": parts.id, "localUri": location.absoluteString, "bytesWritten": 0, "bytesTotal": NSNull(), "sourceKind": "hls"])
+    do {
+      let directory = try destinationDirectory()
+      let destination = directory.appendingPathComponent(parts.name + "-" + String(parts.id.suffix(8))).appendingPathExtension("movpkg")
+      if FileManager.default.fileExists(atPath: destination.path) {
+        try FileManager.default.removeItem(at: destination)
+      }
+      try FileManager.default.moveItem(at: location, to: destination)
+      sendEvent("downloadCompleted", ["id": parts.id, "localUri": destination.absoluteString, "bytesWritten": 0, "bytesTotal": NSNull(), "sourceKind": "hls"])
+    } catch {
+      sendEvent("downloadFailed", ["id": parts.id, "message": error.localizedDescription])
+    }
     hlsTasks[parts.id] = nil
   }
 
