@@ -1,7 +1,7 @@
 import AVFoundation
 import AVKit
 import ExpoModulesCore
-import Foundation
+import Foundation\nimport ObjectiveC
 
 private let mediaFolder = "CineJoyMedia"
 private var playbackObserverKey: UInt8 = 0
