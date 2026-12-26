@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { Card } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
 import { IconButton } from '@/components/IconButton';
@@ -9,6 +9,10 @@ import { SearchField } from '@/components/SearchField';
 import { Text } from '@/components/Text';
 import { DownloadRow } from '@/features/downloads/DownloadRow';
 import { isActive, selectDownloads, type DownloadFilter, type DownloadSort } from '@/features/downloads/list';
+import {
+  cancelDownload, deleteDownloadedMedia, pauseDownload, playDownloadedMedia,
+  retryDownload, resumeDownload,
+} from '@/services/downloads/manager';
 import { useDownloads } from '@/hooks/useDownloads';
 import { useStorageSpace } from '@/hooks/useStorageSpace';
 import { choose } from '@/utils/choose';
@@ -37,10 +41,11 @@ export default function DownloadsScreen() {
     { label: 'Completed', value: 'completed' },
   ];
 
-  const toggleSearch = () => {
-    setSearching(!searching);
-    setQuery('');
-  };
+  const toggleSearch = () => { setSearching(!searching); setQuery(''); };
+  const confirmDelete = (item: (typeof items)[number]) => Alert.alert(
+    'Delete download?', `${item.title} will be removed from this iPhone.`,
+    [{ text: 'Keep', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => void deleteDownloadedMedia(item) }],
+  );
 
   return (
     <Screen
@@ -71,7 +76,14 @@ export default function DownloadsScreen() {
             ))}
           </ScrollView>
           {visible.length > 0 ? (
-            <View>{visible.map((item) => <DownloadRow key={item.id} item={item} />)}</View>
+            <View>{visible.map((item) => <DownloadRow key={item.id} item={item}
+              onPlay={(d) => void playDownloadedMedia(d)}
+              onPause={(d) => void pauseDownload(d)}
+              onResume={(d) => void resumeDownload(d)}
+              onCancel={(d) => void cancelDownload(d)}
+              onRetry={(d) => void retryDownload(d)}
+              onDelete={confirmDelete}
+            />)}</View>
           ) : (
             <EmptyState icon="magnifyingglass" title="Nothing matches" message="Try another search or filter." />
           )}
