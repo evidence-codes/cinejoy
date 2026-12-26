@@ -1,28 +1,36 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import type { DownloadItem } from '@/types/media';
+import { listDownloads, recoverInterruptedDownloads } from '@/services/storage/downloads';
 
-// Phase 4 replaces this in-memory list with the SQLite-backed download store.
-const none: DownloadItem[] = [];
-let samples = false;
 const listeners = new Set<() => void>();
+let snapshot: DownloadItem[] = [];
+let loaded = false;
+let loading: Promise<void> | undefined;
 
+function emit() { listeners.forEach((notify) => notify()); }
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return () => { listeners.delete(listener); };
 }
+function getSnapshot() { return snapshot; }
 
-export function setSampleData(on: boolean) {
-  samples = __DEV__ && on;
-  listeners.forEach((notify) => notify());
+export async function refreshDownloads() {
+  if (!loaded) {
+    loading ??= (async () => {
+      await recoverInterruptedDownloads();
+      snapshot = await listDownloads();
+      loaded = true;
+      emit();
+    })().finally(() => { loading = undefined; });
+    await loading;
+    return;
+  }
+  snapshot = await listDownloads();
+  emit();
 }
-
-export const useSampleData = () => useSyncExternalStore(subscribe, () => samples);
 
 export function useDownloads(): DownloadItem[] {
-  const on = useSampleData();
-  // The require sits behind __DEV__ so release bundles leave the samples out.
-  if (__DEV__ && on) return (require('@/dev/fixtures') as typeof import('@/dev/fixtures')).fixtures;
-  return none;
+  const items = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  useEffect(() => { if (!loaded) void refreshDownloads(); }, []);
+  return items;
 }
