@@ -160,7 +160,13 @@ export function Browser({ expanded, onExpand }: { expanded: boolean; onExpand: (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="film" color="text" size={16} /><Text variant="headline">Video detected</Text></View>
             <Text variant="caption" color="secondary">{sources.length} downloadable source{sources.length === 1 ? '' : 's'} available</Text>
           </View>
-          <Button label="Download" onPress={() => {\n            if (sources.length === 1) {\n              void startDownload(sources[0], pageTitle).then(() => {\n                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);\n                Alert.alert("Download started", "You can follow progress and manage the file in Downloads.");\n              }).catch((error) => Alert.alert("Download failed", error instanceof Error ? error.message : "Unable to start this download."));\n            } else { setPickerVisible(true); setDiscovering(false); }\n          }} />
+          <Button label="Download" onPress={() => {
+            if (sources.length === 1 {
+              void startDownload(sources[0], pageTitle).then(() => {
+                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                Alert.alert("Download started", "You can follow progress and manage the file in Downloads.");
+              }).catch((error) => Alert.alert("Download failed", error instanceof Error ? error.message : "Unable to start this download."));
+            } else { setPickerVisible(true); setDiscovering(false); }\n          }} />
           <Button label="×" onPress={() => setMediaDetected(false)} />
         </View>}
         {blocked && <BlockedNotice host={hostOf(blocked.url)} onOpen={blocked.canOpen ? () => openHere(blocked.url) : undefined} onDismiss={() => setBlocked(null)} />}
