@@ -7,6 +7,7 @@ type NativeDownloadManager = {
   pause(id: string): Promise<void>;
   resume(id: string): Promise<void>;
   activeDownloads(): Promise<string[]>;
+  playOffline(uri: string): Promise<void>;
 };
 
 export type NativeProgress = {
