@@ -153,6 +153,19 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
 
   public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
     let parts = taskParts(downloadTask)
+    if let response = downloadTask.response as? HTTPURLResponse, !(200...299).contains(response.statusCode) {
+      sendEvent("downloadFailed", ["id": parts.id, "message": "The server rejected the media request."])
+      directTasks[parts.id] = nil
+      return
+    }
+    let mime = downloadTask.response?.mimeType?.lowercased() ?? ""
+    let ext = downloadTask.originalRequest?.url?.pathExtension.lowercased() ?? ""
+    let knownVideoExtension = ["mp4", "m4v", "mov", "webm"].contains(ext)
+    guard mime.hasPrefix("video/") || mime.contains("mpegurl") || mime == "application/octet-stream" || knownVideoExtension else {
+      sendEvent("downloadFailed", ["id": parts.id, "message": "The response is not a recognized video file."])
+      directTasks[parts.id] = nil
+      return
+    }
     do {
       let directory = try destinationDirectory()
       let fileExtension = downloadTask.originalRequest?.url?.pathExtension ?? "mp4"
