@@ -55,10 +55,10 @@ function safeName(title: string, id: string) {
 function validateSource(source: VideoSource) {
   const url = new URL(source.url);
   if (url.protocol !== 'https:') throw new Error('Only HTTPS media downloads are supported.');
-  if (source.kind === 'file' && !/\\.(mp4|m4v|mov|webm)(?:$|[?#])/i.test(url.href)) {
+  if (source.kind === 'file' && !/\.(mp4|m4v|mov|webm)(?:$|[?#])/i.test(url.href)) {
     throw new Error('This source is not a supported direct video file.');
   }
-  if (source.kind === 'hls' && !/\\.m3u8(?:$|[?#])/i.test(url.href)) {
+  if (source.kind === 'hls' && !/\.m3u8(?:$|[?#])/i.test(url.href)) {
     throw new Error('This source is not a supported HLS manifest.');
   }
 }
