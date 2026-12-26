@@ -3,7 +3,7 @@ import type { DownloadItem } from '@/types/media';
 export type DownloadFilter = 'all' | 'active' | 'completed';
 export type DownloadSort = 'newest' | 'title' | 'size';
 
-export const isActive = (d: DownloadItem) => d.status !== 'completed';
+export const isActive = (d: DownloadItem) => ['queued', 'downloading', 'paused'].includes(d.status);
 
 export function selectDownloads(
   items: readonly DownloadItem[],
@@ -11,7 +11,7 @@ export function selectDownloads(
 ): DownloadItem[] {
   const needle = query.trim().toLocaleLowerCase();
   return items
-    .filter((d) => filter === 'all' || (filter === 'active' ? isActive(d) : !isActive(d)))
+    .filter((d) => filter === 'all' || (filter === 'active' ? isActive(d) : d.status === 'completed'))
     .filter((d) => d.title.toLocaleLowerCase().includes(needle))
     .sort((a, b) => {
       if (sort === 'title') return a.title.localeCompare(b.title);
