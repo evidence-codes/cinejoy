@@ -116,7 +116,7 @@ export async function retryDownload(item: DownloadItem): Promise<DownloadItem> {
 export async function playDownloadedMedia(item: DownloadItem): Promise<void> {
   if (item.status !== 'completed' || !item.localUri) throw new Error('This download is not ready to play.');
   attachNativeEvents();
-  await nativeDownloads.playOffline(item.id, item.localUri);
+  await nativeDownloads.playOffline(item.id, item.localUri, item.positionSeconds);
 }
 
 export async function deleteDownloadedMedia(item: DownloadItem): Promise<void> {
