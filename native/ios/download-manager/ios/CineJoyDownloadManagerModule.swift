@@ -3,7 +3,8 @@ import AVKit
 import ExpoModulesCore
 import Foundation
 
-private let mediaFolder = "CineJoyMedia"\nprivate var playbackObserverKey: UInt8 = 0
+private let mediaFolder = "CineJoyMedia"
+private var playbackObserverKey: UInt8 = 0
 
 public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, AVAssetDownloadDelegate {
   private var directTasks: [String: URLSessionDownloadTask] = [:]
