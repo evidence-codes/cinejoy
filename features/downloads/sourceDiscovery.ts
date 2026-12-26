@@ -1,7 +1,7 @@
 import type { VideoSource } from '@/types/media';
 
-const MEDIA_EXTENSIONS = /\\.(mp4|m4v|mov|webm)(?:$|[?#])/i;
-const HLS_EXTENSION = /\\.m3u8(?:$|[?#])/i;
+const MEDIA_EXTENSIONS = /\.(mp4|m4v|mov|webm)(?:$|[?#])/i;
+const HLS_EXTENSION = /\.m3u8(?:$|[?#])/i;
 
 export function parseExposedVideoSources(raw: unknown, pageUrl: string): VideoSource[] {
   if (!Array.isArray(raw)) return [];
