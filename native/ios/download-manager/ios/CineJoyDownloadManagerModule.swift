@@ -103,7 +103,10 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
           ])
         }
         controller.presentationController?.delegate = nil
-        presenter.present(controller, animated: true) {\n          if positionSeconds > 0 { player.seek(to: CMTime(seconds: positionSeconds, preferredTimescale: 600)) }\n          player.play()\n        }
+        presenter.present(controller, animated: true) {
+          if positionSeconds > 0 { player.seek(to: CMTime(seconds: positionSeconds, preferredTimescale: 600)) }
+          player.play()
+        }
         // Keep the observer associated with the presented player for its lifetime.
         objc_setAssociatedObject(controller, &playbackObserverKey, observer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
       }
