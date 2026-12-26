@@ -53,7 +53,11 @@ function safeName(title: string, id: string) {
 }
 
 function validateSource(source: VideoSource) {
-  const url = new URL(source.url);
+  if (!source.url || source.url.length > 4096) throw new Error('Invalid media URL.');
+  let url: URL;
+  try { url = new URL(source.url); } catch { throw new Error('Invalid media URL.'); }
+  if (!url.hostname || url.username || url.password) throw new Error('Media URL must have a valid host and no embedded credentials.');
+  if (source.kind !== 'file' && source.kind !== 'hls') throw new Error('Unsupported media source type.');
   if (url.protocol !== 'https:') throw new Error('Only HTTPS media downloads are supported.');
   if (source.kind === 'file' && !/\.(mp4|m4v|mov|webm)(?:$|[?#])/i.test(url.href) && !source.mimeType?.toLowerCase().startsWith('video/')) {
     throw new Error('This source is not a supported direct video file.');
@@ -67,6 +71,11 @@ export async function startDownload(source: VideoSource, title: string): Promise
   validateSource(source);
   attachNativeEvents();
   const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const duplicate = (await import('@/services/storage/downloads')).listDownloads;
+  const existing = await duplicate();
+  if (existing.some((item) => item.sourceUrl === source.url && (item.status === 'queued' || item.status === 'downloading' || item.status === 'completed'))) {
+    throw new Error('This source is already downloading or saved in your library.');
+  }
   const item: DownloadItem = {
     id, title, sourceUrl: source.url, localUri: null, sourceKind: source.kind,
     status: 'queued', progress: 0, bytesWritten: 0, bytesTotal: null, durationSeconds: null,
