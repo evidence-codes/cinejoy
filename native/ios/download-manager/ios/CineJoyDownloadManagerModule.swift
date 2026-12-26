@@ -3,7 +3,7 @@ import AVKit
 import ExpoModulesCore
 import Foundation
 
-private let mediaFolder = "CineJoyMedia"
+private let mediaFolder = "CineJoyMedia"\nprivate var playbackObserverKey: UInt8 = 0
 
 public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, AVAssetDownloadDelegate {
   private var directTasks: [String: URLSessionDownloadTask] = [:]
@@ -103,7 +103,7 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
         controller.presentationController?.delegate = nil
         presenter.present(controller, animated: true) { player.play() }
         // Keep the observer associated with the presented player for its lifetime.
-        objc_setAssociatedObject(controller, "cinejoyPlaybackObserver", observer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(controller, &playbackObserverKey, observer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
       }
     }
   }
