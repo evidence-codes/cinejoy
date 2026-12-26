@@ -34,36 +34,70 @@ export function parseExposedVideoSources(raw: unknown, pageUrl: string): VideoSo
   return sources;
 }
 
-/** Scan sources exposed by the page DOM and its public resource timing entries. */
+/** Repeatedly inspect media URLs already exposed to the page (no DRM/player bypass). */
 export const exposedMediaSourcesScript = `
 (() => {
+  const key = '__cinejoyMediaScanner';
+  if (window[key]?.stop) window[key].stop();
+
+  const found = new Map();
+  let observer;
+  let interval;
+  let stopped = false;
+  let scheduled = false;
+
+  const add = (src, details = {}) => {
+    if (typeof src !== 'string' || !src || src.length > 4096) return;
+    if (!/^https?:\\/\\//i.test(src) && !src.startsWith('/')) return;
+    found.set(src, { src, ...details });
+  };
+
   const scan = () => {
-    const values = [];
-    document.querySelectorAll('video').forEach((video) => {
-      if (video.currentSrc) values.push({ src: video.currentSrc });
-      video.querySelectorAll('source').forEach((source) => {
-        if (source.src) values.push({
-          src: source.src, type: source.type, label: source.label,
-          quality: source.getAttribute('data-quality') || source.getAttribute('label')
-        });
-      });
+    if (stopped || !document.documentElement) return;
+    document.querySelectorAll('video,audio').forEach((media) => {
+      add(media.currentSrc);
+      add(media.src);
+      media.querySelectorAll('source').forEach((source) => add(source.src, {
+        type: source.type, label: source.label,
+        quality: source.getAttribute('data-quality') || source.getAttribute('label')
+      }));
     });
+    document.querySelectorAll('source').forEach((source) => add(source.src, {
+      type: source.type, label: source.label,
+      quality: source.getAttribute('data-quality') || source.getAttribute('label')
+    }));
     performance.getEntriesByType('resource').forEach((entry) => {
-      const src = entry.name;
-      if (/\.(mp4|m4v|mov|webm|m3u8)(?:$|[?#])/i.test(src)) values.push({ src });
+      if (/\\.(mp4|m4v|mov|webm|m3u8)(?:$|[?#])/i.test(entry.name)) add(entry.name);
     });
     window.ReactNativeWebView?.postMessage(JSON.stringify({
-      type: 'CINEJOY_MEDIA_SOURCES', title: document.title, sources: values
+      type: 'CINEJOY_MEDIA_SOURCES', title: document.title, sources: Array.from(found.values())
     }));
   };
+
+  const scheduleScan = () => {
+    if (scheduled || stopped) return;
+    scheduled = true;
+    window.setTimeout(() => { scheduled = false; scan(); }, 250);
+  };
+  document.addEventListener('play', scheduleScan, true);
+  document.addEventListener('loadedmetadata', scheduleScan, true);
+  document.addEventListener('canplay', scheduleScan, true);
+  document.addEventListener('emptied', scheduleScan, true);
+  observer = new MutationObserver(scheduleScan);
+  observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
   scan();
-  document.querySelectorAll('video').forEach((video) => {
-    video.addEventListener('loadedmetadata', scan, { once: true });
-    video.addEventListener('emptied', scan);
-  });
-  const observer = new MutationObserver(scan);
-  observer.observe(document.documentElement, { childList: true, subtree: true });
-  window.setTimeout(() => observer.disconnect(), 12000);
+  interval = window.setInterval(scan, 1800);
+  const stop = () => {
+    stopped = true;
+    if (interval) window.clearInterval(interval);
+    observer?.disconnect();
+    document.removeEventListener('play', scheduleScan, true);
+    document.removeEventListener('loadedmetadata', scheduleScan, true);
+    document.removeEventListener('canplay', scheduleScan, true);
+    document.removeEventListener('emptied', scheduleScan, true);
+  };
+  window[key] = { stop };
+  window.setTimeout(stop, 30000);
   return true;
 })();
 `;
