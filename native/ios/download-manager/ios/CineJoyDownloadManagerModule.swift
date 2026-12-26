@@ -104,6 +104,12 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
         }
         controller.presentationController?.delegate = nil
         presenter.present(controller, animated: true) {
+          if positionSeconds > 0 {
+            player.seek(to: CMTime(seconds: positionSeconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in player.play() }
+          } else {
+            player.play()
+          }
+        }
           if positionSeconds > 0 { player.seek(to: CMTime(seconds: positionSeconds, preferredTimescale: 600)) }
           player.play()
         }
