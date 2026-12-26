@@ -33,6 +33,13 @@ function attachNativeEvents() {
   downloadEvents.onCancelled((event) => {
     void patchDownload(event.id, { status: 'cancelled', error: null }).then(refreshDownloads);
   });
+  downloadEvents.onPlaybackProgress((event) => {
+    void patchDownload(event.id, {
+      positionSeconds: event.positionSeconds,
+      durationSeconds: event.durationSeconds ?? null,
+      lastWatchedAt: event.lastWatchedAt,
+    }).then(refreshDownloads);
+  });
 }
 
 async function refreshDownloads() {
@@ -107,9 +114,8 @@ export async function retryDownload(item: DownloadItem): Promise<DownloadItem> {
 
 export async function playDownloadedMedia(item: DownloadItem): Promise<void> {
   if (item.status !== 'completed' || !item.localUri) throw new Error('This download is not ready to play.');
-  await nativeDownloads.playOffline(item.localUri);
-  await patchDownload(item.id, { positionSeconds: 1, lastWatchedAt: Date.now() });
-  await refreshDownloads();
+  attachNativeEvents();
+  await nativeDownloads.playOffline(item.id, item.localUri);
 }
 
 export async function deleteDownloadedMedia(item: DownloadItem): Promise<void> {
