@@ -6,6 +6,7 @@ import ObjectiveC
 
 private let mediaFolder = "CineJoyMedia"
 private var playbackObserverKey: UInt8 = 0
+private var playbackPlayerKey: UInt8 = 0
 
 public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, AVAssetDownloadDelegate {
   private var directTasks: [String: URLSessionDownloadTask] = [:]
@@ -30,13 +31,16 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
     Events("downloadProgress", "downloadCompleted", "downloadFailed", "downloadCancelled", "playbackProgress")
 
     AsyncFunction("startDirect") { (id: String, source: String, filename: String) throws -> String in
-      guard let url = URL(string: source), url.scheme == "https" else {
+      guard let url = URL(string: source), url.scheme == "https", url.host != nil else {
         throw NSError(domain: "CineJoyDownload", code: 1, userInfo: [NSLocalizedDescriptionKey: "Only HTTPS media sources are supported."])
       }
+      await self.restoreTasks()
       guard self.directTasks[id] == nil, self.hlsTasks[id] == nil else {
         throw NSError(domain: "CineJoyDownload", code: 2, userInfo: [NSLocalizedDescriptionKey: "This download is already active."])
       }
-      let task = self.directSession.downloadTask(with: url)
+      var request = URLRequest(url: url)
+      request.timeoutInterval = 60
+      let task = self.directSession.downloadTask(with: request)
       task.taskDescription = id + "|" + self.sanitized(filename)
       self.directTasks[id] = task
       task.resume()
@@ -88,7 +92,10 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
         throw NSError(domain: "CineJoyDownload", code: 4, userInfo: [NSLocalizedDescriptionKey: "Invalid local media URL."])
       }
       DispatchQueue.main.async {
-        guard let presenter = Self.topViewController() else { return }
+        guard let presenter = Self.topViewController() else {
+          self.sendEvent("downloadFailed", ["id": id, "message": "Could not present the offline player."])
+          return
+        }
         let controller = AVPlayerViewController()
         let player = AVPlayer(url: url)
         controller.player = player
@@ -112,6 +119,7 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
         }
         // Keep the observer associated with the presented player for its lifetime.
         objc_setAssociatedObject(controller, &playbackObserverKey, observer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(controller, &playbackPlayerKey, player, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
       }
     }
   }
@@ -144,12 +152,14 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
   }
 
   private func taskParts(_ task: URLSessionTask) -> (id: String, name: String) {
-    let parts = (task.taskDescription ?? "unknown|video").components(separatedBy: "|")
-    return (parts.first ?? "unknown", parts.dropFirst().joined(separator: "|"))
+    let parts = (task.taskDescription ?? "").components(separatedBy: "|")
+    guard parts.count >= 2, !parts[0].isEmpty else { return ("", "video") }
+    return (parts[0], parts.dropFirst().joined(separator: "|"))
   }
 
   public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
     let id = taskParts(downloadTask).id
+    guard !id.isEmpty else { return }
     sendEvent("downloadProgress", [
       "id": id,
       "bytesWritten": totalBytesWritten,
@@ -159,6 +169,7 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
 
   public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
     let parts = taskParts(downloadTask)
+    guard !parts.id.isEmpty else { return }
     if let response = downloadTask.response as? HTTPURLResponse, !(200...299).contains(response.statusCode) {
       sendEvent("downloadFailed", ["id": parts.id, "message": "The server rejected the media request."])
       directTasks[parts.id] = nil
@@ -174,8 +185,9 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
     }
     do {
       let directory = try destinationDirectory()
-      let fileExtension = downloadTask.originalRequest?.url?.pathExtension ?? "mp4"
-      let destination = directory.appendingPathComponent(parts.name + "-" + String(parts.id.suffix(8))).appendingPathExtension(fileExtension.isEmpty ? "mp4" : fileExtension)
+      let requestedExtension = downloadTask.originalRequest?.url?.pathExtension.lowercased() ?? ""
+      let fileExtension = ["mp4", "m4v", "mov", "webm"].contains(requestedExtension) ? requestedExtension : "mp4"
+      let destination = directory.appendingPathComponent(parts.name + "-" + String(parts.id.suffix(8))).appendingPathExtension(fileExtension)
       if FileManager.default.fileExists(atPath: destination.path) {
         try FileManager.default.removeItem(at: destination)
       }
@@ -190,6 +202,7 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
 
   public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
     let id = taskParts(task).id
+    guard !id.isEmpty else { return }
     if let error {
       let nsError = error as NSError
       if nsError.code == NSURLErrorCancelled {
@@ -203,6 +216,7 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
 
   public func urlSession(_ session: AVAssetDownloadURLSession, assetDownloadTask: AVAssetDownloadTask, didLoad timeRange: CMTimeRange, totalTimeRangesLoaded loadedTimeRanges: [NSValue], timeRangeExpectedToLoad: CMTimeRange) {
     let id = taskParts(assetDownloadTask).id
+    guard !id.isEmpty else { return }
     let total = CMTimeGetSeconds(timeRangeExpectedToLoad.duration)
     let loaded = loadedTimeRanges.reduce(0.0) { $0 + CMTimeGetSeconds($1.timeRangeValue.duration) }
     let progress = total > 0 ? min(1, max(0, loaded / total)) : 0
@@ -211,6 +225,7 @@ public class CineJoyDownloadManagerModule: Module, URLSessionDownloadDelegate, A
 
   public func urlSession(_ session: AVAssetDownloadURLSession, assetDownloadTask: AVAssetDownloadTask, didFinishDownloadingTo location: URL) {
     let parts = taskParts(assetDownloadTask)
+    guard !parts.id.isEmpty else { return }
     do {
       let directory = try destinationDirectory()
       let destination = directory.appendingPathComponent(parts.name + "-" + String(parts.id.suffix(8))).appendingPathExtension("movpkg")
