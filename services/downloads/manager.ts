@@ -1,4 +1,4 @@
-import { Directory, File, Paths } from 'expo-file-system';
+import { Directory, File } from 'expo-file-system';
 import type { DownloadItem, VideoSource } from '@/types/media';
 import { patchDownload, removeDownload, upsertDownload } from '@/services/storage/downloads';
 import { downloadEvents, nativeDownloads } from './native';
@@ -105,6 +105,13 @@ export async function retryDownload(item: DownloadItem): Promise<DownloadItem> {
   }, item.title);
 }
 
+export async function playDownloadedMedia(item: DownloadItem): Promise<void> {
+  if (item.status !== 'completed' || !item.localUri) throw new Error('This download is not ready to play.');
+  await nativeDownloads.playOffline(item.localUri);
+  await patchDownload(item.id, { positionSeconds: 1, lastWatchedAt: Date.now() });
+  await refreshDownloads();
+}
+
 export async function deleteDownloadedMedia(item: DownloadItem): Promise<void> {
   if (item.localUri) {
     const directory = new Directory(item.localUri);
@@ -121,12 +128,11 @@ export async function reconcileNativeDownloads(): Promise<void> {
   const active = new Set(await nativeDownloads.activeDownloads());
   const { listDownloads } = await import('@/services/storage/downloads');
   for (const item of await listDownloads()) {
-    if (item.status === 'downloading' && !active.has(item.id)) {
-      await patchDownload(item.id, { status: 'failed', error: 'Transfer is no longer active. Retry to continue.' });
+    if (item.status === 'downloading' || item.status === 'queued') {
+      if (active.has(item.id)) await patchDownload(item.id, { status: 'downloading' });
+      else await patchDownload(item.id, { status: 'failed', error: 'Transfer is no longer active. Retry to download again.' });
     }
   }
-  await refreshDownloads();
 }
 
-// Ensure the listeners are ready as soon as the download screen/browser imports this module.
 attachNativeEvents();
